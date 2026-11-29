@@ -26,7 +26,7 @@
 #include "float_line.h"
 #include "history.h"
 #include "damage.h"
-#include <tig\tig_tokenizer.h>
+#include <infrastructure/tokenizer.h>
 #include "ai.h"
 #include "condition.h"
 #include "dice.h"
@@ -2494,50 +2494,26 @@ bool LegacySpellSystem::SpellEntryFileParse(SpellEntry & spEntry, TioFile * tf)
 				spEntry.spellSchoolEnum = value;
 			}
 		}
-		else if (!_strnicmp(textBuf, "choices", 7)){
-			
-			for (auto ch = textBuf; *ch; ch++)
-			{
-				if (*ch == ':'){
-					StringTokenizer choiceToks(ch+1);
-					while (choiceToks.next()) {
-
-						if (choiceToks.token().type != StringTokenType::Number) {
-							continue;
+		else if (!_strnicmp(textBuf, "choices", 7) || !_strnicmp(textBuf, "proto choices", 13)) {
+			const bool isProto = !_strnicmp(textBuf, "proto choices", 13);
+			if (auto colon = strchr(textBuf, ':')) {
+				Tokenizer choices(colon + 1);
+				try {
+					while (choices.NextToken()) {
+						if (!choices.IsNumber()) continue;
+						SpellMultiOption option;
+						option.value = choices.GetTokenInt();
+						option.isProto = isProto;
+						if (isProto && (option.value < 14000 || option.value >= 15000)) {
+							logger->error("Bad proto {} in choices for spell {}", option.value, spEntry.spellEnum);
 						}
-
-						SpellMultiOption mOpt;
-						mOpt.value = atol(choiceToks.token().text);
-						mMultiOptions[spEntry.spellEnum].push_back(mOpt);
+						mMultiOptions[spEntry.spellEnum].push_back(option);
 					}
-					break;
-				}
-			}
-			parseOk = true;
-		}
-		else if (!_strnicmp(textBuf, "proto choices", 13)) {
-
-			for (auto ch = textBuf; *ch; ch++){
-				if (*ch == ':') {
-					StringTokenizer choiceToks(ch + 1);
-					while (choiceToks.next()) {
-						SpellMultiOption mOpt;
-						if (choiceToks.token().type != StringTokenType::Number) {
-							continue;
-						}
-						mOpt.value = atol(choiceToks.token().text);
-						mOpt.isProto = true;
-						if (mOpt.value < 14000 || mOpt.value >= 15000)
-						{
-							logger->error("Bad proto specified in Spell proto choices!");
-						}
-						mMultiOptions[spEntry.spellEnum].push_back(mOpt);
-					} 
-					break;
+				} catch (const std::exception &e) {
+					logger->warn("Invalid choice in spell {}: {}", spEntry.spellEnum, e.what());
 				}
 			}
 		}
-		
 		else if(!_strnicmp(textBuf, "mode_target", 11)){
 			static std::map<string, UiPickerType> modeTgtStrings = {
 				{ "none", UiPickerType::None},
