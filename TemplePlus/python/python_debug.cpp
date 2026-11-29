@@ -12,6 +12,8 @@
 #include <gamesystems/map/sector.h>
 #include <location.h>
 #include "config/config.h"
+#include <gamesystems/gamesystems.h>
+#include <gamesystems/clipping/clipping.h>
 
 static std::string GetNiceName(void* ptr) {
 	
@@ -358,12 +360,27 @@ PyObject *PyDebug_BreakP(PyObject*, PyObject* args)
 	return PyLong_FromLongLong(1);
 }
 
-// debug.clipping(on): draw the map's clipping (occluder) meshes as white wireframe (config.debugClipping); returns the old state
+// debug.clipping(on): draw the map's clipping (occluder) meshes as a cyan fill with yellow edges
+// (config.debugClipping); returns the old state. Omit on or pass -1 to only query.
 static PyObject *PyDebug_Clipping(PyObject*, PyObject* args) {
 	int on = -1;
 	if (!PyArg_ParseTuple(args, "|i:clipping", &on)) return nullptr;
 	bool old = config.debugClipping;
 	if (on >= 0) config.debugClipping = on != 0;
+	return PyInt_FromLong(old ? 1 : 0);
+}
+
+// debug.occlusion(on): enable/disable the depth-only occluder pass for the current map (the
+// converted IE wall / "depth art" meshes). Independent of debug.clipping. Returns the old state.
+static PyObject *PyDebug_Occlusion(PyObject*, PyObject* args) {
+	int on = -1;
+	if (!PyArg_ParseTuple(args, "|i:occlusion", &on)) return nullptr;
+	if (!gameSystems) {
+		return PyInt_FromLong(0);
+	}
+	auto& clip = gameSystems->GetClipping();
+	bool old = clip.IsEnabled();
+	if (on >= 0) clip.SetEnabled(on != 0);
 	return PyInt_FromLong(old ? 1 : 0);
 }
 
@@ -377,7 +394,8 @@ static PyObject *PyDebug_Alerts(PyObject*, PyObject* args) {
 
 static PyMethodDef PyDebug_Methods[] = {
 	{ "alerts", PyDebug_Alerts, METH_VARARGS, "Show newly recruited allies and their alert search distances." },
-	{ "clipping", (PyCFunction)PyDebug_Clipping, METH_VARARGS, NULL },
+	{ "clipping", (PyCFunction)PyDebug_Clipping, METH_VARARGS, "Show occluder meshes (cyan fill, yellow edges). debug.clipping(1) on, (0) off." },
+	{ "occlusion", (PyCFunction)PyDebug_Occlusion, METH_VARARGS, "Enable or disable the depth-art occluder pass. debug.occlusion(0) turns it off for this map." },
 	{ "crash", (PyCFunction)PyDebug_Crash, METH_NOARGS, NULL },
 	{ "dump_conds", (PyCFunction) PyDebug_DumpConds, METH_NOARGS, NULL },
 	{ "dump_radial", (PyCFunction) PyDebug_DumpRadial, METH_NOARGS, NULL },

@@ -38,6 +38,7 @@ public:
 	int pass = 0; // 0 depth-only occluders, 1 debug fill, 2 debug edges
 	BufferBinding mBufferBinding;
 	bool debug = false;
+	bool enabled = true;
 	size_t rendered = 0;
 
 	static Material CreateMaterial(RenderingDevice &device);
@@ -112,6 +113,14 @@ void ClippingSystem::SetDebug(bool enable) {
 
 bool ClippingSystem::IsDebug() const {
 	return mImpl->debug;
+}
+
+void ClippingSystem::SetEnabled(bool enable) {
+	mImpl->enabled = enable;
+}
+
+bool ClippingSystem::IsEnabled() const {
+	return mImpl->enabled;
 }
 
 size_t ClippingSystem::GetTotal() const
@@ -223,6 +232,11 @@ void ClippingSystem::Render() {
 	gfx::PerfGroup perfGroup(mImpl->device, "Clipping");
 
 	mImpl->rendered = 0;
+
+	// pass 0 is the real depth-only occluder pass; debug fill/edges (pass 1/2) still draw when disabled
+	if (mImpl->pass == 0 && !mImpl->enabled) {
+		return;
+	}
 
 	if (mImpl->mClippingMeshes.empty()) {
 		return;

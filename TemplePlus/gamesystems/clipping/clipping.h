@@ -25,6 +25,11 @@ public:
 	void SetDebug(bool enable);
 	bool IsDebug() const;
 
+	// Depth-only occluder pass (converted IE wall / "depth art" meshes). Independent of the
+	// debug overlay (SetDebug / config.debugClipping). Default is on.
+	void SetEnabled(bool enable);
+	bool IsEnabled() const;
+
 	size_t GetTotal() const;
 	size_t GetRenderered() const;
 
