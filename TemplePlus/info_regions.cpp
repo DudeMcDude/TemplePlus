@@ -8,10 +8,13 @@
 #include "party.h"
 #include "ui/ui_dialog.h"
 #include "history.h"
+#include "python/python_integration_obj.h"
+#include "python/python_object.h"
 
 namespace InfoRegions {
 	struct Region {
 		std::string name, text;
+		bool scripted;
 		std::vector<std::pair<float, float>> poly;
 		float x0, y0, x1, y1;
 	};
@@ -27,13 +30,14 @@ namespace InfoRegions {
 		if (!err.empty()) { logger->warn("InfoRegions: {}: {}", path, err); return; }
 		for (auto &r : j["regions"].array_items()) {
 			Region g; g.name = r["name"].string_value(); g.text = r["text"].string_value();
+			g.scripted = r["scripted"].bool_value();
 			g.x0 = g.y0 = 1e9f; g.x1 = g.y1 = -1e9f;
 			for (auto &p : r["poly"].array_items()) {
 				float x = (float)p[0].number_value(), y = (float)p[1].number_value();
 				g.poly.emplace_back(x, y);
 				g.x0 = std::min(g.x0, x); g.y0 = std::min(g.y0, y); g.x1 = std::max(g.x1, x); g.y1 = std::max(g.y1, y);
 			}
-			if (g.poly.size() >= 3 && !g.text.empty()) sRegions.push_back(std::move(g));
+			if (g.poly.size() >= 3 && (g.scripted || !g.text.empty())) sRegions.push_back(std::move(g));
 		}
 		logger->info("InfoRegions: map {}: {} regions", mapId, sRegions.size());
 	}
@@ -71,6 +75,16 @@ namespace InfoRegions {
 		if (!g) return false;
 		logger->info("InfoRegions: click hit {}", g->name);
 		auto leader = party.GetConsciousPartyLeader();
+		if (g->scripted && leader) {
+			auto args = Py_BuildValue("(isN)", sMap, g->name.c_str(), PyObjHndl_Create(leader));
+			auto result = pythonObjIntegration.ExecuteScript("ie_travel", "click_region", args);
+			Py_DECREF(args);
+			auto handled = result && PyObject_IsTrue(result) == 1;
+			Py_XDECREF(result);
+			if (PyErr_Occurred()) PyErr_Print();
+			if (handled) return true;
+		}
+		if (g->text.empty()) return false;
 		if (leader) uiDialog->ShowTextBubble(leader, objHndl::null, g->text);   // word-wrapped speech bubble, same as NPC barks
 		histSys.CreateFromFreeText((g->text + "\n\n").c_str());
 		return true;
