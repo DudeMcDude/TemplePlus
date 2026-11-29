@@ -45,6 +45,7 @@ public:
 	void RenderFudgeRolls();
 	void RenderPathfinding();
 	void RenderSector();
+	void RenderDepthArt();
 	void RenderActiveSpells();
 
 	bool HandleMsg(const TigMsg & msg);

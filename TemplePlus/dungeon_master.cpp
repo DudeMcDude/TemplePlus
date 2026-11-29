@@ -197,6 +197,10 @@ void DungeonMaster::Render() {
 		RenderSector();
 	}
 
+	if (ImGui::CollapsingHeader("Depth Art")) {
+		RenderDepthArt();
+	}
+
 	if (ImGui::CollapsingHeader("Active Spells")) {
 		RenderActiveSpells();
 	}
@@ -1343,6 +1347,58 @@ void DungeonMaster::RenderPathfinding()
 		ImGui::Text(fmt::format("Saved clearances to: modules\\{}\\{}", config.defaultModule, saveFolderClearance).c_str());
 	}
 
+}
+
+void DungeonMaster::RenderDepthArt()
+{
+	// Converted IE wall polygons become ToEE clipping meshes ("depth art"): they write depth so
+	// objects behind a wall are hidden. These controls call the same hooks as the console.
+	auto& clip = gameSystems->GetClipping();
+	ImGui::Text("Occluder meshes on this map: %zu (drawn this frame: %zu)",
+		clip.GetTotal(), clip.GetRenderered());
+
+	bool occ = clip.IsEnabled();
+	if (ImGui::Checkbox("Enable occlusion (depth art)", &occ)) {
+		clip.SetEnabled(occ);
+	}
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip(
+			"The converted IE wall polygons write depth so objects behind walls are hidden.\n"
+			"Uncheck to turn that pass off for the current map.\n"
+			"Console: debug.occlusion(0) off, debug.occlusion(1) on.");
+	}
+
+	if (ImGui::Checkbox("Show occluder polygons", &config.debugClipping)) {
+		// GameRenderer applies config.debugClipping via ClippingSystem::SetDebug each frame.
+	}
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip(
+			"Draw the clipping meshes as a cyan fill with yellow triangle edges.\n"
+			"Console: debug.clipping(1) on, debug.clipping(0) off.");
+	}
+
+	if (ImGui::Button("Show polygons")) {
+		config.debugClipping = true;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Hide polygons")) {
+		config.debugClipping = false;
+	}
+
+	if (ImGui::Button("Disable occlusion")) {
+		clip.SetEnabled(false);
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Enable occlusion")) {
+		clip.SetEnabled(true);
+	}
+
+	ImGui::Separator();
+	ImGui::TextUnformatted("Related view toggles");
+	ImGui::Checkbox("Draw cylinder hitboxes", &config.drawObjCylinders);
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("Outline each object's collision cylinder. Already in the Debug Info window.");
+	}
 }
 
 void DungeonMaster::RenderSector()
