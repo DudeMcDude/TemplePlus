@@ -6,6 +6,7 @@
 #include <tig/tig_timer.h>
 #include <sound.h>
 #include <gamesystems/gamesystems.h>
+#include <gamesystems/mapsystem.h>
 #include <gamesystems/particlesystems.h>
 #include "graphics/math.h"
 
@@ -29,12 +30,20 @@ public:
 
 	void Render();
 	void RenderChainLightning();
+	struct Segment {
+		XMFLOAT3 from, to;
+		int mapId;
+		uint32_t started;
+	};
+	std::vector<Segment> segments;
+	void RenderSegments();
 
-	void RenderMainArc(XMFLOAT3 from, XMFLOAT3 to, int segments, XMFLOAT3 normal, float colorRamp);
+	void RenderMainArc(XMFLOAT3 from, XMFLOAT3 to, int segments, XMFLOAT3 normal, float colorRamp, const JitterArray& jitter,
+		float width = 24.f, float jitterScale = 1.f);
 	void RenderForks(XMFLOAT3 from, XMFLOAT3 to, int segments, XMFLOAT3 normal, float colorRamp, int minLength, int maxLength);
 
-	float GetOffsetAt(int i, int segments);
-	void CalculateLineJitter(int elapsedMs, int segments, float lengthPerSegment, float noiseY);
+	float GetOffsetAt(int i, int segments, const JitterArray& jitter);
+	void CalculateLineJitter(int elapsedMs, int segments, float lengthPerSegment, float noiseY, JitterArray& jitter);
 
 	
 	const float ForkArcWidth = 8;
@@ -141,6 +150,36 @@ LightningRenderer::~LightningRenderer() {
 
 void LightningRenderer::Render() {
 	mLRImpl.get()->Render();
+	mLRImpl->RenderSegments();
+}
+
+void LightningRenderer::AddSegment(const XMFLOAT3& from, const XMFLOAT3& to) {
+	if (mLRImpl && LightningRenderHooks::renderer)
+		mLRImpl->segments.push_back({from, to, gameSystems->GetMap().GetCurrentMapId(), TigGetSystemTime()});
+}
+
+void LightningRendererImpl::RenderSegments() {
+	if (segments.empty()) return;
+	constexpr int durationMs = 650;
+	const int map = gameSystems->GetMap().GetCurrentMapId();
+	for (auto it = segments.begin(); it != segments.end();) {
+		int age = TigElapsedSystemTime(it->started);
+		if (age >= durationMs || it->mapId != map) {
+			it = segments.erase(it);
+			continue;
+		}
+		float dx = it->to.x - it->from.x, dz = it->to.z - it->from.z;
+		float length = sqrtf(dx * dx + dz * dz);
+		if (length > 0.01f) {
+			int count = 2 + static_cast<int>(min(length / 5.f, float(MAX_SEGMENTS - 2)));
+			JitterArray jitter;
+			CalculateLineJitter(age, count, 5.f, 0.f, jitter);
+			XMFLOAT3 normal(-dz / length, 0.f, dx / length);
+			float fade = min(1.f, (durationMs - age) / 200.f);
+			RenderMainArc(it->from, it->to, count, normal, fade, jitter, 9.f, .14f);
+		}
+		++it;
+	}
 }
 
 double PerlinNoise2D(float x, float y, float persistence = 4, float lacunarity = 4, int octaves = 3) {
@@ -153,20 +192,19 @@ float GetJitterTimePeriod(int elapsedMs) {
 	return (elapsedMs % 127) / 200.f;
 }
 
-// calculates mJitterArray 
-void LightningRendererImpl::CalculateLineJitter(int elapsedMs, int segments, float lengthPerSegment, float noiseY) {
+void LightningRendererImpl::CalculateLineJitter(int elapsedMs, int segments, float lengthPerSegment, float noiseY, JitterArray& jitter) {
 	
 	auto timePeriod = GetJitterTimePeriod(elapsedMs);
-	mJitterArray[0] = PerlinNoise2D(timePeriod, noiseY) * MaxJitterOffset;
+	jitter[0] = PerlinNoise2D(timePeriod, noiseY) * MaxJitterOffset;
 
 	for (auto i = 0; i < segments; ++i) {
 		auto y = i / (720.f / lengthPerSegment - 1.0f) * 720.f / 400.f + noiseY;
 		auto absOffset = PerlinNoise2D(timePeriod, y) * MaxJitterOffset;
-		mJitterArray[i] = absOffset - mJitterArray[0];
+		jitter[i] = absOffset - jitter[0];
 	}
 
 	// The start of the chain-lightning should not be offset, it should be anchored at the caster
-	mJitterArray[0] = 0.f;
+	jitter[0] = 0.f;
 }
 
 void LightningRendererImpl::RenderChainLightning()
@@ -237,10 +275,10 @@ void LightningRendererImpl::RenderChainLightning()
 			// This causes the noise to be sampled in a different grid-cell per target
 			auto targetNoiseOffset = 0.5f * i;
 
-			CalculateLineJitter(tgtElapsed, segments, LineSegmentLength, targetNoiseOffset);
+			CalculateLineJitter(tgtElapsed, segments, LineSegmentLength, targetNoiseOffset, mJitterArray);
 
 
-			RenderMainArc(from, to, segments, normal, colorRamp);
+			RenderMainArc(from, to, segments, normal, colorRamp, mJitterArray);
 
 			RenderForks(from, to, segments, normal, colorRamp, MinForkSegments, segments);
 
@@ -302,13 +340,10 @@ float GetMainArcDistanceFade(int i, int segments) {
 	return result;
 }
 
-void LightningRendererImpl::RenderMainArc(XMFLOAT3 from, XMFLOAT3 to, int segments, XMFLOAT3 normal, float timeFade)
+void LightningRendererImpl::RenderMainArc(XMFLOAT3 from, XMFLOAT3 to, int segments, XMFLOAT3 normal, float timeFade, const JitterArray& jitter,
+	float width, float jitterScale)
 {
-	constexpr float MainArcWidth = 24.f;
-
-	XMFLOAT3 extrudedVec(normal.x * MainArcWidth / 2,
-		normal.y * MainArcWidth / 2,
-		normal.z * MainArcWidth / 2);
+	XMFLOAT3 extrudedVec(normal.x * width / 2, normal.y * width / 2, normal.z * width / 2);
 
 	
 
@@ -319,7 +354,7 @@ void LightningRendererImpl::RenderMainArc(XMFLOAT3 from, XMFLOAT3 to, int segmen
 		color[2 * i + 1] = color[2*i]   = XMCOLOR_ARGB(alpha, alpha, alpha, alpha);
 		
 
-		auto jitterOffset = GetOffsetAt(i, segments);
+		auto jitterOffset = GetOffsetAt(i, segments, jitter) * jitterScale;
 
 		auto xmpos = DirectX::XMVectorLerp(
 			DirectX::XMLoadFloat3(&from),
@@ -367,7 +402,7 @@ void LightningRendererImpl::RenderForks(XMFLOAT3 from, XMFLOAT3 to, int segments
 
 		//// The offset at the start of the fork should equal the main arc's offset so that the fork seems
 		//// to "split" from it at that point.
-		auto forkBaseOffset = GetOffsetAt(forkStartSegment + 1, segments);
+		auto forkBaseOffset = GetOffsetAt(forkStartSegment + 1, segments, mJitterArray);
 
 		//// Forks build backwards, interestingly
 		auto curForkSegment = forkStartSegment + forkSegments;
@@ -422,9 +457,9 @@ void LightningRendererImpl::RenderForks(XMFLOAT3 from, XMFLOAT3 to, int segments
 	}
 }
 
-float LightningRendererImpl::GetOffsetAt(int i, int segments)
+float LightningRendererImpl::GetOffsetAt(int i, int segments, const JitterArray& jitter)
 {
-	auto result = mJitterArray[i] - (mJitterArray[segments - 1] - mJitterArray[0]) * i / (segments - 1);
+	auto result = jitter[i] - (jitter[segments - 1] - jitter[0]) * i / (segments - 1);
 	return result;
 }
 

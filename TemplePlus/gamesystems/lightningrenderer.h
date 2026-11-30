@@ -29,6 +29,7 @@ public:
 	~LightningRenderer();
 
 	void Render();
+	static void AddSegment(const XMFLOAT3& from, const XMFLOAT3& to);
 private:
 	void Render(size_t vertexCount,
 		XMFLOAT4 *vertices,

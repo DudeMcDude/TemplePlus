@@ -62,6 +62,7 @@
 #include <infrastructure/keyboard.h>
 #include "gamesystems/map/sector.h"
 #include "graphics/mapterrain.h"
+#include "gamesystems/lightningrenderer.h"
 namespace py = pybind11;
 
 std::map<std::string, MesHandle> mesMap;
@@ -1261,6 +1262,16 @@ PyObject* PyGame_PfxLightningBolt(PyObject*, PyObject* args) {
 	Py_RETURN_NONE;
 }
 
+PyObject* PyGame_PfxLightningSegment(PyObject*, PyObject* args) {
+	LocAndOffsets from{}, to{};
+	float height = 0;
+	if (!PyArg_ParseTuple(args, "LffLff|f:game.pfx_lightning_segment",
+		&from.location, &from.off_x, &from.off_y, &to.location, &to.off_x, &to.off_y, &height))
+		return nullptr;
+	LightningRenderer::AddSegment(from.ToInches3D(height), to.ToInches3D(height));
+	Py_RETURN_NONE;
+}
+
 PyObject* PyGame_GametimeAdd(PyObject*, PyObject* args) {
 	int timeInMs;
 	if (!PyArg_ParseTuple(args, "i:game.gametime_add", &timeInMs)) {
@@ -1686,6 +1697,8 @@ static PyMethodDef PyGameMethods[]{
 	{"pfx_call_lightning", PyGame_PfxCallLightning, METH_VARARGS, NULL},
 	{"pfx_chain_lightning", PyGame_PfxChainLightning, METH_VARARGS, NULL},
 	{"pfx_lightning_bolt", PyGame_PfxLightningBolt, METH_VARARGS, NULL},
+	{"pfx_lightning_segment", PyGame_PfxLightningSegment, METH_VARARGS,
+		"Draw a short-lived arc between two (location, offset_x, offset_y) triples at the optional height in inches."},
 	{"gametime_add", PyGame_GametimeAdd, METH_VARARGS, NULL},
 	{"is_ingame", PyGame_IsIngame, METH_VARARGS, "Is in active game (i.e. not in main menu screen)"},
 	{"is_outdoor", PyGame_IsOutdoor, METH_VARARGS, NULL},
