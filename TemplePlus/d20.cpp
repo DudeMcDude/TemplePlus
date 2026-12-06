@@ -33,6 +33,7 @@
 #include "gamesystems/particlesystems.h"
 #include <infrastructure/elfhash.h>
 #include "python/python_integration_d20_action.h"
+#include "python/python_integration_obj.h"
 #include <turn_based.h>
 #include "InfinityEngine.h"
 #include "rng.h"
@@ -92,6 +93,7 @@ public:
 	static ActionErrorCode ActionCheckStdRangedAttack(D20Actn* d20a, TurnBasedStatus* tbStat);
 	static ActionErrorCode ActionCheckSunder(D20Actn* d20a, TurnBasedStatus* tbStat);
 	static ActionErrorCode ActionCheckTripAttack(D20Actn* d20a, TurnBasedStatus* tbStat);
+	static ActionErrorCode ActionCheckUsePortal(D20Actn* d20a, TurnBasedStatus* tbStat);
 
 	// Was part of an action check, but seems to be called directly from the
 	// Perform function.
@@ -141,6 +143,7 @@ public:
 	static ActionErrorCode PerformTouchAttack(D20Actn* d20a);
 	static ActionErrorCode PerformTripAttack(D20Actn* d20a);
 	static ActionErrorCode PerformUseItem(D20Actn* d20a);
+	static ActionErrorCode PerformUsePortal(D20Actn* d20a);
 	static ActionErrorCode PerformBreakFree(D20Actn* d20a);
 
 	// Action Frame 
@@ -481,6 +484,13 @@ void LegacyD20System::NewD20ActionsInit()
 	d20Defs[D20A_PYTHON_ACTION].projectileHitFunc = d20Callbacks.ProjectileHitPython;
 	d20Defs[D20A_PYTHON_ACTION].flags = D20ADF::D20ADF_Python;
 
+	auto& usePortal = d20Defs[D20A_USE_PORTAL];
+	usePortal.actionCost = d20Callbacks.ActionCostMoveAction;
+	usePortal.actionCheckFunc = d20Callbacks.ActionCheckUsePortal;
+	usePortal.addToSeqFunc = d20Callbacks.AddToSeqWithTarget;
+	usePortal.performFunc = d20Callbacks.PerformUsePortal;
+	usePortal.flags = static_cast<D20ADF>(D20ADF_TargetContainer | D20ADF_DrawPathByDefault);
+
 	d20Defs[D20A_DIVINE_MIGHT].addToSeqFunc = d20Callbacks.AddToSeqSimple;
 	d20Defs[D20A_DIVINE_MIGHT].actionCheckFunc = d20Callbacks.ActionCheckDivineMight;
 	d20Defs[D20A_DIVINE_MIGHT].performFunc = d20Callbacks.PerformDivineMight;
@@ -699,6 +709,32 @@ void LegacyD20System::NewD20ActionsInit()
 
 	//d20Defs[D20A_DISARM] = d20Defs[D20A_STANDARD_ATTACK];
 	//d20Defs[d20Type].actionCost = _ActionCostNull; // just for testing - REMOVE!!!
+}
+
+ActionErrorCode D20ActionCallbacks::ActionCheckUsePortal(D20Actn* d20a, TurnBasedStatus*) {
+	auto portal = d20a->d20ATarget;
+	if (!objects.IsCombatUsePortal(portal) || objects.IsUntargetable(portal)
+		|| !objects.GetScript(portal, static_cast<int>(ObjScriptEvent::Use))) {
+		return AEC_TARGET_INVALID;
+	}
+	if (objects.GetPortalFlags(portal) & (OPF_LOCKED | OPF_JAMMED | OPF_MAGICALLY_HELD)) {
+		return AEC_TARGET_BLOCKED;
+	}
+	return AEC_OK;
+}
+
+ActionErrorCode D20ActionCallbacks::PerformUsePortal(D20Actn* d20a) {
+	auto result = ActionCheckUsePortal(d20a, nullptr);
+	if (result != AEC_OK) {
+		return result;
+	}
+	auto actor = d20a->d20APerformer;
+	auto portal = d20a->d20ATarget;
+	if (locSys.DistanceToObj(actor, portal) > critterSys.GetReach(actor, D20A_USE_PORTAL)) {
+		return AEC_TARGET_TOO_FAR;
+	}
+	pythonObjIntegration.ExecuteObjectScript(actor, portal, ObjScriptEvent::Use);
+	return AEC_OK;
 }
 
 void LegacyD20System::InfinityEngineBullshit(){
@@ -1801,7 +1837,7 @@ void format_arg(fmt::BasicFormatter<char>& f, const char*& format_str, const D20
 	}
 
 	size_t i = (size_t)d20at;
-	if (i <= D20A_PYTHON_ACTION) {
+	if (i < D20A_NUMACTIONS) {
 		f.writer().write("D20Actn({} = ({}))", d20ActionNames[i],i);
 	}
 	else

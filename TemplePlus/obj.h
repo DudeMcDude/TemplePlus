@@ -57,6 +57,9 @@ struct Objects : temple::AddressTable {
 	PortalFlag GetPortalFlags(objHndl obj) {
 		return (PortalFlag)getInt32(obj, obj_f_portal_flags);
 	}
+	bool IsCombatUsePortal(objHndl obj) {
+		return obj && IsPortal(obj) && (GetPortalFlags(obj) & OPF_COMBAT_USE);
+	}
 
 	uint32_t abilityScoreLevelGet(objHndl, Stat, DispIO *dispIO = nullptr);
 	locXY GetLocation(objHndl handle) {

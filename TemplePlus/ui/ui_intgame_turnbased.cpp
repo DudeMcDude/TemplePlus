@@ -438,9 +438,8 @@ void UiIntegameTurnbasedRepl::UiIntgameGenerateSequence(int isUnnecessary) {
 	}
 
 	else{
-		auto raycastFlags = GameRaycastFlags::GRF_HITTEST_3D | GameRaycastFlags::GRF_ExcludePortals;
 		auto prevRaycastTgt = objFromRaycast;
-		if (!PickObjectOnScreen(x, y, &objFromRaycast, raycastFlags)) {
+		if (!UiIntgameRaycast(&objFromRaycast, x, y, GRF_HITTEST_3D | GRF_ExcludePortals)) {
 			objFromRaycast = objHndl::null;
 			locSys.GetLocFromScreenLocPrecise(x, y, locFromScreenLoc);
 			actionLoc = *intgameAddresses.locFromScreenLoc;
@@ -493,6 +492,7 @@ void UiIntegameTurnbasedRepl::UiIntgameGenerateSequence(int isUnnecessary) {
 
 
 			switch (objSystem->GetObject(objFromRaycast)->type) {
+			case obj_t_portal: // Only opted-in portals can enter this branch.
 			case obj_t_container:
 				if (isWaypointMode)
 					RestoreSeqBackup();
@@ -838,9 +838,24 @@ BOOL UiIntegameTurnbasedRepl::UiIntgameRaycast(objHndl* obj, int x, int y, GameR
 	if (*intgameAddresses.uiIntgameTargetObjFromPortraits) {
 		*obj = *intgameAddresses.uiIntgameTargetObjFromPortraits;
 		return 1;
-	} else {
-		return PickObjectOnScreen(x, y, obj, flags);
 	}
+	bool excludePortals = (flags & GRF_ExcludePortals) != 0;
+	if (excludePortals && PickObjectOnScreen(x, y, obj, flags)) {
+		return 1;
+	}
+	bool canUsePortal = !*intgameAddresses.uiIntgameWaypointMode
+		&& !infrastructure::gKeyboard.IsKeyPressed(VK_LMENU)
+		&& !infrastructure::gKeyboard.IsKeyPressed(VK_RMENU)
+		&& !actSeqSys.SeqPickerHasTargetingType();
+	objHndl portal;
+	if (canUsePortal && PickObjectOnScreen(x, y, &portal, GRF_HITTEST_3D | GRF_CombatUsePortalsOnly)) {
+		// Mouse confirmation uses the same priority as sequence generation over a marked portal.
+		if (excludePortals || !PickObjectOnScreen(x, y, obj, flags | GRF_ExcludePortals)) {
+			*obj = portal;
+		}
+		return 1;
+	}
+	return !excludePortals && PickObjectOnScreen(x, y, obj, flags);
 }
 
 int UiIntegameTurnbasedRepl::IntgameValidateMouseSelection(TigMsgMouse* msg) {

@@ -1999,7 +1999,7 @@ float LegacyCritterSystem::GetReach(objHndl obj, D20ActionType actType, /*added 
 
 	float weaponReach = 0.0f;
 	float weaponMinReach = 0.0f;
-	if (actType != D20A_TOUCH_ATTACK)
+	if (actType != D20A_TOUCH_ATTACK && actType != D20A_USE_PORTAL)
 	{
 		objHndl weapon = inventory.GetItemAtInvIdx(obj, 203);
 		// todo: handle cases where enlarged creatures dual wield polearms ><

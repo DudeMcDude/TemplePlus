@@ -14,7 +14,8 @@ enum GameRaycastFlags : uint32_t {
 	GRF_ExcludeContainers = 64,
 	GRF_ExcludeCritters = 0x80,
 	GRF_ExcludeDead = 0x100,
-	GRF_ExcludeUnconscious = 0x200	
+	GRF_ExcludeUnconscious = 0x200,
+	GRF_CombatUsePortalsOnly = 0x400
 };
 
 inline GameRaycastFlags operator|(GameRaycastFlags lhs, GameRaycastFlags rhs) {

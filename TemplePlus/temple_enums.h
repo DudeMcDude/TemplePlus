@@ -2461,7 +2461,8 @@ enum PortalFlag : uint32_t {
 	OPF_LOCKED_NIGHT = 0x40,
 	OPF_BUSTED = 0x80,
 	OPF_NOT_STICKY = 0x100,
-	OPF_OPEN = 0x200
+	OPF_OPEN = 0x200,
+	OPF_COMBAT_USE = 0x400 // Opt-in for portals with a scripted combat interaction.
 };
 
 enum SecretDoorFlag : uint32_t {

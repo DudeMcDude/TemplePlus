@@ -635,6 +635,8 @@ void ActionSequenceSystem::ActionTypeAutomatedSelection(objHndl handle)
 		switch (obj->type)
 		{
 		case obj_t_portal:
+			targetingType = objects.IsCombatUsePortal(handle) ? D20TC_ItemInteraction : D20TC_Movement;
+			break;
 		case obj_t_scenery:
 			targetingType = D20TC_Movement;
 			break;
@@ -686,6 +688,12 @@ void ActionSequenceSystem::ActionTypeAutomatedSelection(objHndl handle)
 	auto obj = gameSystems->GetObj().GetObject(handle);
 	switch (obj->type){
 	case obj_t_portal:
+		if (objects.IsCombatUsePortal(handle)) {
+			setGlobD20Action(D20A_USE_PORTAL, 0);
+			return;
+		}
+		// Unmarked portals use the ordinary movement selection.
+		[[fallthrough]];
 	case obj_t_scenery:
 		setGlobD20Action(D20A_UNSPECIFIED_MOVE, 0);
 		return;

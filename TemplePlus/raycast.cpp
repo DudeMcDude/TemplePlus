@@ -201,6 +201,8 @@ bool PickObjectOnScreen(int x, int y, objHndl * pickedHandle, GameRaycastFlags f
 		objFilter &= ~OLC_CONTAINER;
 	if (flags & GRF_ExcludeCritters)
 		objFilter &= ~OLC_CRITTERS;
+	if (flags & GRF_CombatUsePortalsOnly)
+		objFilter &= OLC_PORTAL;
 
 	// Search radius of 1000 is large...
 	// Previously it was looking for a tile range which seemed to be calculated incorrectly
@@ -212,7 +214,8 @@ bool PickObjectOnScreen(int x, int y, objHndl * pickedHandle, GameRaycastFlags f
 
 		auto location = objects.GetLocationFull(handle);
 
-		if (objects.IsUntargetable(handle)) {
+		if (objects.IsUntargetable(handle)
+			|| ((flags & GRF_CombatUsePortalsOnly) && !objects.IsCombatUsePortal(handle))) {
 			continue;
 		}
 
