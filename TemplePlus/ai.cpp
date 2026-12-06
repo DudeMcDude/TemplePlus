@@ -4824,6 +4824,14 @@ void AiPacket::ThrowSpell(){
 	if (!spellSys.IsSpellHarmful(this->spellData.spellEnumOrg, obj, target))
 		return;
 
+	// A spell can wake up combat before it goes through action validation.
+	// If a wall blocks the cast, use the normal path-checked approach instead.
+	if (party.IsInParty(target) && !party.IsInParty(obj)
+		&& !combatSys.HasLineOfAttack(obj, target)) {
+		logger->debug("AI spell opener blocked: {} has no line of attack to {}", obj, target);
+		ProcessFighting();
+		return;
+	}
 
 	combatSys.enterCombat(obj);
 
